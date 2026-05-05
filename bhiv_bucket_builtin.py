@@ -1,13 +1,8 @@
 """
-BHIV Bucket Integration
-======================
-Handles artifact storage and retrieval for the full pipeline.
-
-STRICT RULES:
-- Bucket does NOT reconstruct
-- Bucket does NOT interpret  
-- Append-only storage
-- artifact_id and trace_id based retrieval
+BHIV Bucket Integration (built-in backup)
+This is a backup of the previous single-file BHIV bucket implementation.
+It is retained as `bhiv_bucket_builtin.py` after the main `bhiv_bucket.py`
+was removed to allow integrating an external/original bucket project.
 """
 
 import json
@@ -163,14 +158,14 @@ class BHIVBucket:
         return stats
 
 
-# Bucket API
+# Bucket API (backup)
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from typing import Optional
 
 bucket_app = FastAPI(
-    title="BHIV Bucket API",
-    description="Artifact storage and retrieval for BHIV pipeline",
+    title="BHIV Bucket API (builtin backup)",
+    description="Artifact storage and retrieval for BHIV pipeline (backup)",
     version="1.0.0"
 )
 
@@ -184,7 +179,6 @@ class StoreArtifactRequest(BaseModel):
 
 @bucket_app.post("/bucket/store")
 async def store_artifact(request: StoreArtifactRequest):
-    """Store artifact in bucket"""
     result = bucket.store_artifact(
         request.artifact_id,
         request.artifact_type, 
@@ -195,7 +189,6 @@ async def store_artifact(request: StoreArtifactRequest):
 
 @bucket_app.get("/bucket/artifact/{artifact_id}")
 async def get_artifact(artifact_id: str):
-    """Retrieve artifact by ID"""
     artifact = bucket.retrieve_artifact(artifact_id)
     if not artifact:
         raise HTTPException(status_code=404, detail="Artifact not found")
@@ -203,7 +196,6 @@ async def get_artifact(artifact_id: str):
 
 @bucket_app.get("/bucket/trace/{trace_id}")
 async def get_trace_artifacts(trace_id: str):
-    """Retrieve all artifacts for a trace"""
     artifacts = bucket.retrieve_by_trace(trace_id)
     if not artifacts:
         raise HTTPException(status_code=404, detail="Trace not found")
@@ -211,14 +203,12 @@ async def get_trace_artifacts(trace_id: str):
 
 @bucket_app.get("/bucket/traces")
 async def list_traces(limit: int = 100):
-    """List recent traces"""
     return {"traces": bucket.list_traces(limit)}
 
 @bucket_app.get("/bucket/stats")
 async def get_bucket_stats():
-    """Get bucket statistics"""
     return bucket.get_stats()
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(bucket_app, host="0.0.0.0", port=8005)
+    uvicorn.run(bucket_app, host="127.0.0.1", port=8005)

@@ -61,6 +61,32 @@ python integration_bridge.py
 python bhiv_bucket.py
 ```
 
+### Local start (exact commands used during development)
+
+When running locally from the repo root, use these commands (open one terminal per service):
+
+PowerShell / CMD (recommended):
+
+```powershell
+# builtin Bucket (local backup)
+.venv\Scripts\python bhiv_bucket_builtin.py
+
+# Creator Core (run from its package dir to avoid import errors)
+cd creator-core\Core-Integrator-Sprint-1.1
+.venv\Scripts\python -m uvicorn api:app --host 127.0.0.1 --port 8000 --reload
+
+# BHIV Core
+.venv\Scripts\python -m uvicorn api:app --host 127.0.0.1 --port 8001 --reload
+
+# Prompt Runner (start from prompt-runner01 folder)
+cd ..\..\prompt-runner01
+.venv\Scripts\python -m uvicorn api:app --host 127.0.0.1 --port 8003 --reload
+
+# Integration Bridge
+cd ..\..\
+.venv\Scripts\python -m uvicorn integration_bridge:app --host 127.0.0.1 --port 8004 --reload
+```
+
 ### 2. Test the Pipeline
 
 ```bash
@@ -90,6 +116,12 @@ curl -X POST http://localhost:8004/pipeline/execute \
 - `GET /bucket/artifact/{artifact_id}` - Get artifact by ID
 - `GET /bucket/trace/{trace_id}` - Get all artifacts for trace
 - `GET /bucket/stats` - Get bucket statistics
+
+Note: The Integration Bridge expects an external Bucket API with endpoints `POST /bucket/artifact` and
+`GET /bucket/artifacts?trace_id=<id>`. The builtin local bucket (`bhiv_bucket_builtin.py`) exposes a slightly
+different set of endpoints (`/bucket/store`, `/bucket/trace/{trace_id}`, `/bucket/stats`) and stores JSON
+files under the `bhiv_bucket/` folder. If you run the builtin bucket for local testing, use the builtin
+endpoints to inspect stored artifacts or query the Bridge's replay endpoint.
 
 ## Pipeline Flow
 

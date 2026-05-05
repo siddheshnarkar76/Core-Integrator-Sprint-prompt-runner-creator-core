@@ -89,7 +89,7 @@ def main():
     # Component 3: BHIV Core (using same as Creator Core for now)
     process = start_component(
         "BHIV Core",
-        [sys.executable, "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8001"],
+        [sys.executable, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", "8001"],
         str(creator_core_path),
         8001
     )
@@ -99,7 +99,7 @@ def main():
     # Component 4: Integration Bridge
     process = start_component(
         "Integration Bridge",
-        [sys.executable, "integration_bridge.py"],
+        [sys.executable, "-m", "uvicorn", "integration_bridge:app", "--host", "127.0.0.1", "--port", "8004"],
         str(base_path),
         8004
     )
@@ -107,9 +107,13 @@ def main():
         processes.append(("Integration Bridge", process))
     
     # Component 5: Bucket
+    # Start the BHIV Bucket. If you integrate an external bucket project, replace
+    # the module name 'bhiv_bucket_builtin:bucket_app' with the original project's
+    # ASGI app module (for example 'bhiv_bucket:bucket_app'). The builtin backup
+    # is used by default.
     process = start_component(
         "BHIV Bucket",
-        [sys.executable, "bhiv_bucket.py"],
+        [sys.executable, "-m", "uvicorn", "bhiv_bucket_builtin:bucket_app", "--host", "127.0.0.1", "--port", "8005"],
         str(base_path),
         8005
     )

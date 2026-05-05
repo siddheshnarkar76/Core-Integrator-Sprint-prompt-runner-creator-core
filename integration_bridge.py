@@ -38,7 +38,7 @@ class ArtifactGraph:
             "A1_instruction": self._store_artifact("instruction", instruction, trace_id),
             "A2_blueprint": None,  # Set after Creator Core
             "A3_execution": None,  # Set after Core execution
-            "A4_result": None      # Set after final result
+            "A4_final": None      # Set after final result
         }
         self.artifacts[trace_id] = chain
         return chain
@@ -57,7 +57,7 @@ class ArtifactGraph:
         try:
             # Store to BHIV Bucket
             response = requests.post(
-                f"{self.bucket_url}/bucket/store",
+                f"{self.bucket_url}/bucket/artifact",
                 json={
                     "artifact_id": artifact_id,
                     "artifact_type": artifact_type,
@@ -66,15 +66,21 @@ class ArtifactGraph:
                 },
                 timeout=10
             )
-            if response.status_code != 200:
-                print(f"Warning: Failed to store artifact {artifact_id} to bucket")
+            # Accept any 2xx response as success (bucket may return 201 Created)
+            if not (200 <= response.status_code < 300):
+                try:
+                    body = response.text
+                except Exception:
+                    body = '<unreadable response body>'
+                print(f"Warning: Failed to store artifact {artifact_id} to bucket (status={response.status_code})")
+                print(f"         response body: {body}")
         except Exception as e:
             print(f"Warning: Bucket storage failed for {artifact_id}: {str(e)}")
             
         return artifact_id
         
     def _get_artifact_number(self, artifact_type: str) -> int:
-        mapping = {"instruction": 1, "blueprint": 2, "execution": 3, "result": 4}
+        mapping = {"instruction": 1, "blueprint": 2, "execution": 3, "final": 4}
         return mapping.get(artifact_type, 0)
 
 
@@ -113,7 +119,7 @@ class BHIVIntegrationBridge:
             
             # PHASE 4: Final Result Assembly
             final_result = self._assemble_final_result(instruction, blueprint, execution_result)
-            self.artifact_graph.update_artifact(trace_id, "result", final_result)
+            self.artifact_graph.update_artifact(trace_id, "final", final_result)
             
             return {
                 "status": "success",
@@ -163,7 +169,13 @@ class BHIVIntegrationBridge:
             "user_id": f"bhiv_user_{uuid.uuid4().hex[:8]}",
             "data": blueprint_data.get("payload", {})
         }
-        
+
+        # Ensure intent conforms to Core's allowed set to avoid 422 validation errors
+        allowed_intents = {"generate", "analyze", "review", "get_status", "list_videos", "feedback", "history"}
+        if core_request.get("intent") not in allowed_intents:
+            print(f"Warning: blueprint intent '{core_request.get('intent')}' not allowed by Core API; falling back to 'generate'")
+            core_request["intent"] = "generate"
+
         response = requests.post(
             f"{self.bhiv_core_url}/core",
             json=core_request,
@@ -194,13 +206,15 @@ class BHIVIntegrationBridge:
         """Replay pipeline from stored trace"""
         try:
             # Try to get from bucket first
-            response = requests.get(f"{self.bucket_url}/bucket/trace/{trace_id}", timeout=10)
+            response = requests.get(f"{self.bucket_url}/bucket/artifacts", params={"trace_id": trace_id}, timeout=10)
             if response.status_code == 200:
                 bucket_data = response.json()
+                # bucket returns a list under key 'artifacts' or returns the list directly
+                artifacts = bucket_data.get("artifacts") if isinstance(bucket_data, dict) else bucket_data
                 return {
                     "status": "success",
                     "trace_id": trace_id,
-                    "artifact_chain": bucket_data.get("artifacts", []),
+                    "artifact_chain": artifacts or [],
                     "replay_timestamp": datetime.now(timezone.utc).isoformat(),
                     "source": "bucket"
                 }
@@ -226,7 +240,7 @@ class BHIVIntegrationBridge:
             "prompt_runner": self._check_component(f"{self.prompt_runner_url}/health"),
             "creator_core": self._check_component(f"{self.creator_core_url}/"),
             "bhiv_core": self._check_component(f"{self.bhiv_core_url}/"),
-            "bucket": self._check_component(f"{self.bucket_url}/bucket/stats")
+            "bucket": self._check_component(f"{self.bucket_url}/bucket/storage-stats")
         }
         
         all_healthy = all(comp["status"] == "healthy" for comp in components.values())
